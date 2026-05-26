@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nhận diện biển báo giao thông | CNN và EfficientNetB3</title>
+  <meta name="description"
+    content="Ứng dụng Flask nhận diện biển báo giao thông bằng một ảnh đầu vào và hai model CNN, EfficientNetB3.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="/static/assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
+  <link href="/static/assets/css/traffic-app.css" rel="stylesheet">
+</head>
+
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <a class="brand" href="/">
+        <span class="brand-mark"><i class="bi bi-sign-turn-right-fill"></i></span>
+        <span>
+          <strong>Hệ thống nhận diện biển báo giao thông</strong>
+          <small>Deep Learning</small>
+        </span>
+      </a>
+
+      <div class="model-status-strip" aria-label="Trạng thái model">
+        {% for model in model_cards %}
+        <span class="status-chip {{ 'ready' if model.available else 'missing' }}">
+          <i class="bi {{ 'bi-check-circle-fill' if model.available else 'bi-exclamation-triangle-fill' }}"></i>
+          {{ model.name }} · {{ model.model_file }}
+        </span>
+        {% endfor %}
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="tool-panel input-panel" aria-labelledby="inputTitle">
+        <div class="panel-heading">
+          <span class="eyebrow">Input</span>
+          <h1 id="inputTitle">Chọn nguồn ảnh</h1>
+        </div>
+
+        <form id="recognizerForm" class="upload-form">
+          <div class="source-switch" role="radiogroup" aria-label="Nguồn ảnh">
+            <label>
+              <input type="radio" name="source_type" value="upload" checked>
+              <span><i class="bi bi-file-earmark-image"></i>Tải ảnh</span>
+            </label>
+            <label>
+              <input type="radio" name="source_type" value="url">
+              <span><i class="bi bi-link-45deg"></i>URL online</span>
+            </label>
+            <label>
+              <input type="radio" name="source_type" value="camera">
+              <span><i class="bi bi-camera-video-fill"></i>Camera</span>
+            </label>
+          </div>
+
+          <div class="source-panel active" data-source-panel="upload">
+            <label id="fileDrop" class="file-drop" for="fileInput">
+              <span class="drop-icon"><i class="bi bi-cloud-arrow-up-fill"></i></span>
+              <span class="drop-title">Chọn ảnh biển báo</span>
+              <span id="fileName" class="drop-file">Chưa có ảnh</span>
+            </label>
+            <input class="visually-hidden" id="fileInput" type="file" accept="image/*">
+          </div>
+
+          <div class="source-panel" data-source-panel="url">
+            <label class="url-box" for="imageUrl">
+              <i class="bi bi-globe2"></i>
+              <input id="imageUrl" type="url" placeholder="https://example.com/traffic-sign.jpg">
+            </label>
+          </div>
+
+          <div class="source-panel" data-source-panel="camera">
+            <div class="camera-controls">
+              <button class="secondary-button" id="startCameraButton" type="button">
+                <i class="bi bi-camera-video-fill"></i>
+                Bật camera
+              </button>
+              <span id="cameraStatus" class="camera-status">Camera chưa bật</span>
+            </div>
+          </div>
+
+          <button class="primary-button" id="analyzeButton" type="submit">
+            <i class="bi bi-cpu-fill"></i>
+            Nhận diện biển báo
+          </button>
+        </form>
+
+        <div class="model-grid">
+          {% for model in model_cards %}
+          <article class="model-mini">
+            <span class="model-tag">{{ model.name }}</span>
+            <strong>{{ model.architecture }}</strong>
+            <span>{{ model.input_size }} · {{ model.model_file }} · 203 template</span>
+          </article>
+          {% endfor %}
+        </div>
+
+        <div class="model-grid note-grid">
+          <article class="model-mini note-card">
+            <span class="model-tag warning-tag">Lưu ý</span>
+
+            <ul class="note-list">
+              <li>
+                Test tải ảnh về có thể nằm trong:
+                <strong>static/generated/templates</strong>
+                hoặc các ảnh
+                <strong>traffic-sign-img</strong>.
+              </li>
+
+              <li>
+                Test bằng <strong>URL online</strong> có xác suất nhận diện đúng
+                không cao do chất lượng và nguồn ảnh khác nhau.
+              </li>
+
+              <li>
+                Có thể thêm nhiều khung vuông trên ảnh để nhận diện riêng
+                từng vùng đã đánh số. Nếu không thêm khung, hệ thống sẽ
+                quét ảnh tự động như trước.
+              </li>
+
+              <li>
+                <a href="https://vi.wikipedia.org/wiki/Bi%E1%BB%83n_b%C3%A1o_giao_th%C3%B4ng_t%E1%BA%A1i_Vi%E1%BB%87t_Nam"
+                  target="_blank">
+                  Biển báo giao thông Việt Nam từ Wikipedia
+                </a>
+                <br>
+                Có thể copy image address để test trực tiếp bằng URL online.
+              </li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section class="tool-panel preview-panel" aria-labelledby="previewTitle">
+        <div class="panel-heading compact">
+          <span class="eyebrow">Preview</span>
+          <h2 id="previewTitle">Ảnh đang phân tích</h2>
+        </div>
+
+        <div class="roi-toolbar" aria-label="Chọn vùng nhận diện">
+          <button class="secondary-button" id="addRegionButton" type="button">
+            <i class="bi bi-bounding-box-circles"></i>
+            Thêm khung vuông
+          </button>
+          <button class="icon-button" id="clearRegionsButton" type="button" title="Xóa tất cả khung">
+            <i class="bi bi-trash3-fill"></i>
+          </button>
+          <span id="regionHint" class="roi-hint">Chưa chọn khung, hệ thống sẽ quét ảnh tự động.</span>
+        </div>
+
+        <div class="preview-window">
+          <img id="sourceImage" alt="Ảnh đầu vào">
+          <video id="cameraVideo" class="camera-video" autoplay playsinline muted></video>
+          <div id="sourcePlaceholder" class="preview-placeholder">
+            <img src="/static/generated/scenes/intersection_control.jpg" alt="">
+            <span>Chưa có ảnh</span>
+          </div>
+          <div id="regionOverlay" class="region-overlay"></div>
+          <div id="scanOverlay" class="scan-overlay"></div>
+        </div>
+
+        <div id="summaryBanner" class="summary-banner is-hidden">
+          <span id="sourceLabel" class="source-label">Nguồn ảnh</span>
+          <p id="summaryText">Chưa có kết quả.</p>
+        </div>
+      </section>
+
+      <section class="tool-panel output-panel" aria-labelledby="outputTitle">
+        <div class="panel-heading">
+          <div>
+            <span class="eyebrow">Output</span>
+            <h2 id="outputTitle">CNN và EfficientNetB3</h2>
+          </div>
+          <button class="secondary-button" id="openCorrectionButton" type="button" disabled>
+            <i class="bi bi-database-fill-up"></i>
+            Cập nhật
+          </button>
+        </div>
+
+        <div id="modelResults" class="model-results">
+          {% for model in model_cards %}
+          <article class="result-card {{ model.key }}">
+            <div class="result-head">
+              <span class="model-tag">{{ model.name }}</span>
+              <span class="confidence">--%</span>
+            </div>
+            <h3>Chờ ảnh đầu vào</h3>
+            <p class="muted">Kết quả {{ model.name }} và biển Việt Nam khớp nhất trong 203 template sẽ hiển thị tại đây.
+            </p>
+          </article>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="tool-panel catalog-panel" aria-labelledby="catalogTitle">
+        <div class="panel-heading compact">
+          <span class="eyebrow">{{ supported_signs|length }} biển</span>
+          <h2 id="catalogTitle">Danh mục biển Việt Nam từ wiki</h2>
+        </div>
+
+        <label class="search-box" for="signLookupInput">
+          <i class="bi bi-search"></i>
+          <input id="signLookupInput" data-sign-search-input type="search"
+            placeholder="Tìm mã, tên hoặc công dụng biển">
+        </label>
+
+        <p class="catalog-summary" data-sign-search-summary></p>
+        <p class="catalog-summary is-hidden" data-sign-search-empty>Không tìm thấy lớp phù hợp.</p>
+
+        <div class="catalog-grid">
+          {% for sign in supported_signs %}
+          <article class="catalog-item" data-sign-card data-sign-search="{{ sign.search_text }}">
+            <img src="{{ sign.image_url }}" alt="{{ sign.label }}">
+            <div>
+              <span class="class-id">{{ sign.display_code }}</span>
+              <strong>{{ sign.label }}</strong>
+              <small>{{ sign.category }}</small>
+              <p>{{ sign.purpose }}</p>
+            </div>
+          </article>
+          {% endfor %}
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="correctionBatchModal" class="correction-modal is-hidden" role="dialog" aria-modal="true"
+    aria-labelledby="correctionBatchTitle">
+    <div class="correction-dialog batch-dialog">
+      <div class="correction-head">
+        <div>
+          <span class="eyebrow">Chọn crop sai</span>
+          <h2 id="correctionBatchTitle">Tích ảnh cần cập nhật</h2>
+        </div>
+        <button class="icon-button" id="closeCorrectionBatchButton" type="button" title="Đóng">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <div id="correctionBatchList" class="correction-batch-list"></div>
+
+      <div class="correction-actions">
+        <span id="correctionBatchStatus" class="camera-status">Chọn ít nhất một ảnh sai.</span>
+        <button class="primary-button" id="submitCorrectionBatchButton" type="button" disabled>
+          <i class="bi bi-check2-square"></i>
+          Cần cập nhật
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="correctionModal" class="correction-modal is-hidden" role="dialog" aria-modal="true"
+    aria-labelledby="correctionTitle">
+    <div class="correction-dialog">
+      <div class="correction-head">
+        <div>
+          <span class="eyebrow">Cập nhật dữ liệu</span>
+          <h2 id="correctionTitle">Chọn biển đúng cho crop</h2>
+        </div>
+        <button class="icon-button" id="closeCorrectionButton" type="button" title="Đóng">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <div class="correction-body">
+        <div class="correction-preview">
+          <img id="correctionCropImage" alt="Ảnh crop cần cập nhật">
+          <p id="correctionContext" class="muted">Chọn biển đúng để app học mẫu mới.</p>
+        </div>
+
+        <div class="correction-picker">
+          <label class="search-box" for="correctionSearchInput">
+            <i class="bi bi-search"></i>
+            <input id="correctionSearchInput" type="search" placeholder="Tìm mã, tên hoặc nhóm biển">
+          </label>
+          <div id="correctionOptions" class="correction-options"></div>
+        </div>
+      </div>
+
+      <div class="correction-actions">
+        <span id="correctionStatus" class="camera-status">Chưa chọn biển đúng.</span>
+        <button class="primary-button" id="submitCorrectionButton" type="button" disabled>
+          <i class="bi bi-database-fill-up"></i>
+          Cập nhật
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/assets/js/traffic-sign.js"></script>
+</body>
+
+</html>

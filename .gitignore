@@ -1,0 +1,18 @@
+# Bỏ qua thư mục chứa dữ liệu ảnh nặng (như trong ảnh bạn chụp)
+traffic-sign-img/
+
+# Bỏ qua các file data lớn nếu có
+*.csv
+
+# Bỏ qua các file model Deep Learning đã train (thường >100MB sẽ gây lỗi Git)
+*.h5
+*.pth
+*.pt
+*.weights
+*.pb
+
+# Bỏ qua môi trường ảo và file tạm của Python
+__pycache__/
+*.pyc
+venv/
+env/ 
